@@ -1,0 +1,2 @@
+last_post_time=0
+post_interval=7200000

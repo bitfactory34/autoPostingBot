@@ -1,0 +1,20 @@
+
+telegram:
+  bot:
+    token: "7598431196:AAHQvr9QmfZ8n8JJu8dXfDzgMEXt5k7GUC0"
+  webhook:
+    url: "https://8f10-91-134-97-25.ngrok-free.app/webhook"
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/telegram_bot
+    username: bot_user
+    password: bot_password
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+server:
+  port: 8080
