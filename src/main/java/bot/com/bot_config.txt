@@ -1,2 +1,2 @@
-last_post_time=0
-post_interval=7200000
+post_interval=60000
+last_post_time=1741293209618

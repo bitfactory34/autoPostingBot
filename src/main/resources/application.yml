@@ -2,8 +2,11 @@
 telegram:
   bot:
     token: "7598431196:AAHQvr9QmfZ8n8JJu8dXfDzgMEXt5k7GUC0"
+    chatId: "-1002250385456" # ID ???? ??? ?????????? ??????
+    adminChatId: "1255230769"
   webhook:
     url: "https://8f10-91-134-97-25.ngrok-free.app/webhook"
+
 
 spring:
   datasource:

@@ -25,9 +25,15 @@ public class TelegramBotService {
             List<TelegramUpdate.PhotoSize> photos = update.getMessage().getPhoto();
             String photoFileId = (photos != null && !photos.isEmpty()) ? photos.get(photos.size() - 1).getFile_id() : null;
 
+            // Получаем видео (если есть)
+            TelegramUpdate.Video video = update.getMessage().getVideo();
+            String videoFileId = (video != null) ? video.getFile_id() : null;
+
             if (command != null) {
-                adminService.processAdminCommand(chatId, command, text != null ? text.replaceFirst(command, "").trim() : null, photoFileId);
+                adminService.processAdminCommand(chatId, command, text != null ? text.replaceFirst(command, "").trim() : null, photoFileId, videoFileId);
             }
         }
     }
+
+
 }

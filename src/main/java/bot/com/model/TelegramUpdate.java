@@ -17,6 +17,7 @@ public class TelegramUpdate {
         private Chat chat;
         private String text;
         private List<PhotoSize> photo;
+        private Video video;
     }
 
     @Getter
@@ -32,5 +33,14 @@ public class TelegramUpdate {
         private String file_id;
         private int width;
         private int height;
+    }
+
+    @Getter
+    @Setter
+    public static class Video {
+        private String file_id;
+        private int width;
+        private int height;
+        private int duration;
     }
 }

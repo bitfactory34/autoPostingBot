@@ -1,5 +1,7 @@
 package bot.com.service;
 
+import lombok.Getter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.*;
@@ -11,6 +13,18 @@ public class BotConfigService {
 
     private static final String CONFIG_FILE = "src/main/java/bot/com/bot_config.txt";
     private final Map<String, String> configData = new HashMap<>();
+
+    @Getter
+    @Value("${telegram.bot.adminChatId}")
+    private long adminChatId;
+
+    @Getter
+    @Value("${telegram.bot.chatId}")
+    private long chatId;// ID чата для отправки постов
+
+    @Getter
+    @Value("${telegram.bot.token}")
+    private String botToken;
 
     public BotConfigService() {
         loadConfig();
@@ -28,10 +42,6 @@ public class BotConfigService {
         } catch (IOException e) {
             System.err.println("⚠ Ошибка при загрузке конфигурации: " + e.getMessage());
         }
-    }
-
-    public String getBotToken() {
-        return configData.getOrDefault("bot_token", "");
     }
 
     public String getBotName() {

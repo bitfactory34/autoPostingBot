@@ -12,9 +12,7 @@ import bot.com.config.BotConfig;
 import bot.com.model.UserMessage;
 import bot.com.repository.UserMessageRepository;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 public class AdminService {
@@ -29,24 +27,30 @@ public class AdminService {
         this.messageRepository = messageRepository;
     }
 
-    public void processAdminCommand(long chatId, String command, String text, String photoFileId) {
+    public void processAdminCommand(long chatId, String command, String text, String photoFileId, String videoFileId) {
         if (chatId != ADMIN_CHAT_ID) {
             sendMessage(chatId, "⛔ У вас нет прав на выполнение этой команды.");
             return;
         }
 
         if (command.equals("/addpost")) {
-            addPost(chatId, text, photoFileId);
+            addPost(chatId, text, photoFileId, videoFileId);
         } else if (command.startsWith("/editpost ")) {
             editPost(chatId, command.substring(10), text);
         } else if (command.startsWith("/editphoto ")) {
             editPhoto(chatId, command.substring(11), photoFileId);
+        } else if (command.startsWith("/deletevideo ")) {
+            deleteVideo(chatId, command.substring(13));
+        } else if (command.startsWith("/editvideo ")) {
+            editVideo(chatId, command.substring(11), videoFileId);
+        } else if (command.startsWith("/showposts")) {
+            listPosts(chatId);
         } else {
             sendMessage(chatId, "❌ Неизвестная команда.");
         }
     }
 
-    private void addPost(long chatId, String text, String photoFileId) {
+    private void addPost(long chatId, String text, String photoFileId, String videoFileId) {
         if (text == null || text.isEmpty()) {
             sendMessage(chatId, "❌ Нельзя добавить пустой пост.");
             return;
@@ -57,9 +61,40 @@ public class AdminService {
         post.setUsername("Admin");
         post.setText(text);
         post.setPhotoFileId(photoFileId);
+        post.setVideoFileId(videoFileId);
+
         messageRepository.save(post);
 
         sendMessage(chatId, "✅ Пост успешно добавлен!");
+    }
+
+    private void listPosts(long chatId) {
+        List<UserMessage> posts = messageRepository.findAll();
+        if (posts.isEmpty()) {
+            sendMessage(chatId, "📭 В базе данных нет постов.");
+            return;
+        }
+
+        StringBuilder response = new StringBuilder("📋 Список постов:\n");
+        for (UserMessage post : posts) {
+            response.append("🔹 ID: ").append(post.getId())
+                    .append("\n📄 Текст: ").append(post.getText());
+
+            if (post.getPhotoFileId() != null) {
+                response.append("\n🖼 Есть фото");
+            }else {
+                response.append("\n🖼 Нету фото");
+            }
+            if (post.getVideoFileId() != null) {
+                response.append("\n🎥 Есть видео");
+            }
+            else {
+                response.append("\n🎥 Нету видео");
+            }
+            response.append("\n\n");
+        }
+
+        sendMessage(chatId, response.toString());
     }
 
     private void editPost(long chatId, String postIdStr, String newText) {
@@ -72,6 +107,46 @@ public class AdminService {
                 post.setText(newText);
                 messageRepository.save(post);
                 sendMessage(chatId, "✅ Текст поста изменён!");
+            } else {
+                sendMessage(chatId, "❌ Пост с таким ID не найден.");
+            }
+        } catch (NumberFormatException e) {
+            sendMessage(chatId, "❌ Неверный формат ID.");
+        }
+    }
+
+    private void editVideo(long chatId, String postIdStr, String newVideoFileId) {
+        try {
+            Long postId = Long.parseLong(postIdStr);
+            Optional<UserMessage> optionalPost = messageRepository.findById(postId);
+
+            if (optionalPost.isPresent()) {
+                UserMessage post = optionalPost.get();
+                post.setVideoFileId(newVideoFileId);
+                messageRepository.save(post);
+                sendMessage(chatId, "✅ Видео поста изменено!");
+            } else {
+                sendMessage(chatId, "❌ Пост с таким ID не найден.");
+            }
+        } catch (NumberFormatException e) {
+            sendMessage(chatId, "❌ Неверный формат ID.");
+        }
+    }
+
+    private void deleteVideo(long chatId, String postIdStr) {
+        try {
+            Long postId = Long.parseLong(postIdStr);
+            Optional<UserMessage> optionalPost = messageRepository.findById(postId);
+
+            if (optionalPost.isPresent()) {
+                UserMessage post = optionalPost.get();
+                if (post.getVideoFileId() != null) {
+                    post.setVideoFileId(null);
+                    messageRepository.save(post);
+                    sendMessage(chatId, "✅ Видео из поста удалено.");
+                } else {
+                    sendMessage(chatId, "⚠ В этом посте нет видео.");
+                }
             } else {
                 sendMessage(chatId, "❌ Пост с таким ID не найден.");
             }

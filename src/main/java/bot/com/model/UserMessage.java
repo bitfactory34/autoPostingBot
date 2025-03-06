@@ -22,4 +22,5 @@ public class UserMessage {
     private String text;
 
     private String photoFileId;
+    private String videoFileId;
 }
