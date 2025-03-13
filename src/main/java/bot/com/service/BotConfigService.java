@@ -2,7 +2,10 @@ package bot.com.service;
 
 import lombok.Getter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
 
 import java.io.*;
 import java.util.HashMap;
@@ -44,16 +47,12 @@ public class BotConfigService {
         }
     }
 
-    public String getBotName() {
-        return configData.getOrDefault("bot_name", "UnknownBot");
-    }
-
     public long getLastPostTime() {
         return Long.parseLong(configData.getOrDefault("last_post_time", "0"));
     }
 
     public long getPostInterval() {
-        return Long.parseLong(configData.getOrDefault("post_interval", "7200000"));
+        return Long.parseLong(configData.getOrDefault("post_interval", "0"));
     }
 
     public void updateLastPostTime(long timestamp) {
@@ -74,6 +73,14 @@ public class BotConfigService {
             }
         } catch (IOException e) {
             System.err.println("⚠ Ошибка при сохранении конфигурации: " + e.getMessage());
+        }
+    }
+
+    @Configuration
+    public class AppConfig {
+        @Bean
+        public RestTemplate restTemplate() {
+            return new RestTemplate();
         }
     }
 }

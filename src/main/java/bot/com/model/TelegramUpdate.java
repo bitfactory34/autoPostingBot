@@ -1,5 +1,6 @@
 package bot.com.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -9,6 +10,8 @@ import java.util.List;
 @Setter
 public class TelegramUpdate {
     private Message message;
+    @Getter
+    private CallbackQuery callbackQuery;
 
     @Getter
     @Setter
@@ -18,29 +21,27 @@ public class TelegramUpdate {
         private String text;
         private List<PhotoSize> photo;
         private Video video;
+        private String caption;
+
+        @JsonProperty("media_group_id")
+        private String mediaGroupId;
     }
 
     @Getter
     @Setter
     public static class Chat {
         private long id;
-        private String username;
     }
 
     @Getter
     @Setter
     public static class PhotoSize {
         private String file_id;
-        private int width;
-        private int height;
     }
 
     @Getter
     @Setter
     public static class Video {
         private String file_id;
-        private int width;
-        private int height;
-        private int duration;
     }
 }
