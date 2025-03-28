@@ -10,8 +10,8 @@ import java.util.List;
 @Setter
 public class TelegramUpdate {
     private Message message;
-    @Getter
-    private CallbackQuery callbackQuery;
+    @JsonProperty("callback_query")
+    private CallbackQuery callbackQuery; // <- callback
 
     @Getter
     @Setter
@@ -43,5 +43,20 @@ public class TelegramUpdate {
     @Setter
     public static class Video {
         private String file_id;
+    }
+
+    @Getter
+    @Setter
+    public static class CallbackQuery {
+        private String id;
+        private From from;
+        private Message message;
+        private String data;
+    }
+
+    @Getter
+    @Setter
+    public static class From {
+        private long id;
     }
 }

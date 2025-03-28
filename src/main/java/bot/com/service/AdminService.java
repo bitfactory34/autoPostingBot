@@ -16,22 +16,46 @@ public class AdminService {
 
     private final MessageService messageService;
     private final PostService postService;
+    private final PostScheduler postScheduler;
     private final PostSessionManager sessionManager;
 
-    public AdminService(MessageService messageService, PostService postService, PostSessionManager sessionManager) {
+    public AdminService(MessageService messageService, PostService postService, PostScheduler postScheduler, PostSessionManager sessionManager) {
         this.messageService = messageService;
         this.postService = postService;
+        this.postScheduler = postScheduler;
         this.sessionManager = sessionManager;
+    }
+
+    public void publishNow(long postId, long adminId) {
+        Post post = postService.getPost(postId);
+        if (post == null) {
+            messageService.sendMessage(adminId, "⚠\uFE0FПост не найден.");
+            return;
+        }
+        postScheduler.publishPost(post);
+        messageService.sendMessage(adminId, "✅Пост отправлен");
+    }
+
+    public void deletePost(long postId, long chatId) {
+        messageService.sendOneTimeKeyboard(chatId, "❗Вы уверены, что хотите удалить пост (ID: " + postId + ") ?", List.of("✅Да, удалить", "❌Нет, отменить"));
+        messageService.waitForMessage(chatId, message -> {
+            if (message.getText().startsWith("✅Да, удалить")) {
+                postService.deletePost(postId);
+                messageService.removeReplyKeyboard(chatId, "\uD83D\uDDD1Пост удален (ID: " + postId + ").");
+            } else {
+                messageService.removeReplyKeyboard(chatId, "❌Пост не будет удален (ID: " + postId + ").");
+            }
+        });
     }
 
     public void startPostCreation(long chatId) {
         sessionManager.startSession(chatId);
-        messageService.sendMessage(chatId, "Введите текст для нового поста:");
+        messageService.sendMessage(chatId, "💬 Введите текст для нового поста:");
         messageService.waitForMessage(chatId, message -> {
             PostCreationSession session = sessionManager.getSession(chatId);
             if (session != null) {
                 session.setText(message.getText());
-                messageService.sendMessage(chatId, "Теперь отправьте фото и видео (минимум 2 каждого типа). Когда закончите — напишите /done.");
+                messageService.sendMessage(chatId, "\uD83D\uDCE4Теперь отправьте фото и видео. Когда закончите — напишите /done.");
             }
         });
     }
@@ -52,15 +76,10 @@ public class AdminService {
         }
     }
 
-    public void handleDoneCommand(long chatId) {
+    public void handleDoneCommandWithCreation(long chatId) {
         PostCreationSession session = sessionManager.getSession(chatId);
         if (session == null || session.getText() == null) {
-            messageService.sendMessage(chatId, "Нет активной сессии или вы не ввели текст.");
-            return;
-        }
-
-        if (session.getPhotoFileIds().isEmpty() && session.getVideoFileIds().isEmpty()) {
-            messageService.sendMessage(chatId, "Вы не отправили фото или видео");
+            messageService.sendMessage(chatId, "⚠\uFE0F Нет активной сессии или вы не ввели текст.");
             return;
         }
 
@@ -78,11 +97,15 @@ public class AdminService {
         }
 
         sessionManager.endSession(chatId);
-        messageService.sendMessage(chatId, "Пост успешно сохранён!");
+        messageService.sendMessage(chatId, "✅ Пост успешно сохранён!");
     }
 
     public void listAllPosts(long chatId) {
         List<Post> posts = postService.getAllPosts();
+
+        if (posts.isEmpty()) {
+            messageService.sendMessage(chatId, "\uD83D\uDCED У вас нет постов");
+        }
 
         for (Post post : posts) {
             List<String> photoIds = postService.getPhotosByPost(post).stream().map(Photo::getFileId).toList();
@@ -90,9 +113,11 @@ public class AdminService {
 
             List<List<Map<String, Object>>> keyboard = List.of(
                     List.of(
-                            messageService.button("Удалить", "DELETE_POST:" + post.getId()),
-                            messageService.button("Изменить", "EDIT_POST:" + post.getId()),
-                            messageService.button("Опубликовать", "PUBLISH_NOW:" + post.getId())
+                            messageService.button("❌ Удалить пост", "DELETE_POST:" + post.getId()),
+                            messageService.button("✏\uFE0F Редактировать", "EDIT_POST:" + post.getId())
+                    ),
+                    List.of(
+                            messageService.button("\uD83D\uDE80 Опубликовать сейчас", "PUBLISH_NOW:" + post.getId())
                     )
             );
 
@@ -101,7 +126,7 @@ public class AdminService {
                 messageService.sendMessageWithKeyboard(chatId, post.getText(), keyboard);
             } else {
                 messageService.sendMediaGroup(chatId, photoIds, videoIds, post.getText());
-                messageService.sendMessageWithKeyboard(chatId, "Выберете действие: ", keyboard);
+                messageService.sendMessageWithKeyboard(chatId, "Выберете действие для поста (ID: " + post.getId() + ")", keyboard);
             }
         }
     }

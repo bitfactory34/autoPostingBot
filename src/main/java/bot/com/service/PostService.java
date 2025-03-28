@@ -30,6 +30,10 @@ public class PostService {
         return photoRepository.findAllByPost(post);
     }
 
+    public Post getPost(long postId) {
+        return postRepository.findById(postId).orElse(null);
+    }
+
     public List<Video> getVideosByPost(Post post) {
         return videoRepository.findAllByPost(post);
     }
@@ -38,6 +42,9 @@ public class PostService {
         return postRepository.findAllByOrderByIdAsc();
     }
 
+    public void deletePost(long postId) {
+        postRepository.deleteById(postId);
+    }
 
     public Post savePost(Post post) {
         return postRepository.save(post);

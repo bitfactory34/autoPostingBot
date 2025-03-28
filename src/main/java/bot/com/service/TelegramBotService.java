@@ -19,54 +19,46 @@ public class TelegramBotService {
     private final MessageService messageService;
     private final AdminService adminService;
     private final BotConfigService botConfigService;
-    private final RestTemplate restTemplate;
     private final PostSessionManager postSessionManager;
     private final Set<Long> usersWithKeyboard = new HashSet<>();
 
-    public TelegramBotService(MessageService messageService, AdminService adminService, BotConfigService botConfigService, RestTemplate restTemplate, PostSessionManager postSessionManager) {
+    public TelegramBotService(MessageService messageService, AdminService adminService, BotConfigService botConfigService, PostSessionManager postSessionManager) {
         this.messageService = messageService;
         this.adminService = adminService;
         this.botConfigService = botConfigService;
-        this.restTemplate = restTemplate;
         this.postSessionManager = postSessionManager;
     }
 
-    public void sendStartKeyboard(long chatId) {
-        usersWithKeyboard.add(chatId);
-        String url = "https://api.telegram.org/bot" + botConfigService.getBotToken() + "/sendMessage";
+    private void handleCallback(TelegramUpdate.CallbackQuery query) {
+        String data = query.getData();
+        long userId = query.getFrom().getId();
 
-        Map<String, Object> json = new HashMap<>();
-        json.put("chat_id", chatId);
-        json.put("text", "выберете действие");
-
-        // Обычная клавиатура (Reply Keyboard)
-        Map<String, Object> keyboard = new HashMap<>();
-        keyboard.put("keyboard", List.of(
-                List.of(Map.of("text", "➕ Добавить пост")),
-                List.of(Map.of("text", "✏ Редактировать пост")),
-                List.of(Map.of("text", "🖼 Изменить фото")),
-                List.of(Map.of("text", "🎥 Изменить видео")),
-                List.of(Map.of("text", "📋 Список постов"))
-        ));
-        keyboard.put("resize_keyboard", true);
-
-        json.put("keyboard", keyboard);
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<Map<String, Object>> request = new HttpEntity<>(json, headers);
-
-        try {
-            restTemplate.postForEntity(url, request, String.class);
-            System.out.println("✅ Обычная клавиатура с командами отправлена.");
-        } catch (Exception e) {
-            System.err.println("❌ Ошибка при отправке клавиатуры: " + e.getMessage());
-            e.printStackTrace();
+        if (data.startsWith("DELETE_POST:")) {
+            long postId = Long.parseLong(data.split(":")[1]);
+            adminService.deletePost(postId, userId);
         }
+
+        if (data.startsWith("PUBLISH_NOW:")) {
+            long postId = Long.parseLong(data.split(":")[1]);
+            adminService.publishNow(postId, userId);
+        }
+
+        if (data.startsWith("EDIT_POST:")) {
+            long postId = Long.parseLong(data.split(":")[1]);
+//            adminService.startEditingPost(postId, userId);
+        }
+
+        // и т.д. — можно расширять для других действий
     }
+
 
     // ✅ Обработка команд
     public void processUpdate(TelegramUpdate update) {
+        if (update.getCallbackQuery() != null) {
+            System.out.println("метод обработки callback query");
+            handleCallback(update.getCallbackQuery());
+            return;
+        }
         if (update.getMessage() != null) {
 
             System.out.println("бот зашел в метод обработки update");
@@ -80,7 +72,7 @@ public class TelegramBotService {
             if (postSessionManager.hasSession(update.getMessage().getChat().getId())) {
                 if (update.getMessage().getText() != null) {
                     if (update.getMessage().getText().startsWith("/done")) {
-                        adminService.handleDoneCommand(update.getMessage().getChat().getId());
+                        adminService.handleDoneCommandWithCreation(update.getMessage().getChat().getId());
                         return;
                     }
                 }
@@ -98,6 +90,8 @@ public class TelegramBotService {
                 }
                 if (command.startsWith("➕ Добавить пост")) {
                     adminService.startPostCreation(chatId);
+                } else if (command.startsWith("/start")) {
+                    messageService.sendStartKeyboard(update.getMessage().getChat().getId());
                 } else if (command.startsWith("📋 Список постов")) {
                     adminService.listAllPosts(chatId);
                 } else {

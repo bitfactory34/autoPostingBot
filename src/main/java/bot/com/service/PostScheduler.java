@@ -1,16 +1,12 @@
 package bot.com.service;
 
 
+import bot.com.model.Photo;
+import bot.com.model.Video;
 import bot.com.repository.PostRepository;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
-import com.google.gson.JsonObject;
 
 import bot.com.model.Post;
 
@@ -21,12 +17,13 @@ public class PostScheduler {
 
     private final BotConfigService botConfigService;
     private final PostRepository messageRepository;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final PostService postService;
     private final MessageService messageService;
 
-    public PostScheduler(BotConfigService botConfigService, PostRepository messageRepository, MessageService messageService) {
+    public PostScheduler(BotConfigService botConfigService, PostRepository messageRepository, PostService postService, MessageService messageService) {
         this.botConfigService = botConfigService;
         this.messageRepository = messageRepository;
+        this.postService = postService;
         this.messageService = messageService;
     }
 
@@ -55,98 +52,22 @@ public class PostScheduler {
 
     private void notifyAdminBeforePost(Post post) {
         long adminChatId = botConfigService.getAdminChatId();
-        String message = "⚠ Внимание! Пост (ID: " + post.getId() + ") сейчас будет опубликован.\n\n"
-                + "📄 Текст: " + post.getText();
-
+        String message = "⚠ Внимание! Пост (ID: " + post.getId() + ") сейчас опубликуется";
 
         messageService.sendMessage(adminChatId, message);
         publishPost(post);
 
     }
 
-    private void publishPost(Post post) {
-//        sendPost(botConfigService.getChatId(), post.getText(), post.getPhotoFileId(), post.getVideoFileId());
+    public void publishPost(Post post) {
+        System.out.println("бот зашел в метод отправки поста");
+        List<String> photoIds = postService.getPhotosByPost(post).stream().map(Photo::getFileId).toList();
+        List<String> videoIds = postService.getVideosByPost(post).stream().map(Video::getFileId).toList();
+        String text = post.getText();
 
-        botConfigService.updateLastPostTime(System.currentTimeMillis());
-        messageRepository.delete(post); // Удаляем пост после публикации
-    }
-
-    private void sendPost(long chatId, String text, String photoFileId, String videoFileId) {
-        if (videoFileId != null) {
-            sendVideo(chatId, videoFileId, text);
-        } else if (photoFileId != null) {
-            sendPhoto(chatId, text, photoFileId);
-        } else {
-            messageService.sendMessage(chatId, text);
-        }
-    }
-
-    private boolean checkPostFileId(String fileId) {
-        if (fileId == null || fileId.isEmpty()) {
-            System.err.println("❌ Ошибка: file_id фото отсутствует.");
-            return false;
-        }
-
-        return true;
-    }
-
-    public void sendVideo(long chatId, String videoFileId, String caption) {
-        System.out.println("🎥 Отправка видео:");
-        System.out.println("➡ chatId: " + chatId);
-        System.out.println("➡ videoFileId: " + videoFileId);
-        System.out.println("➡ caption: " + caption);
-
-        if (!checkPostFileId(videoFileId)) {
-            return;
-        }
-
-        try {
-            String url = "https://api.telegram.org/bot" + botConfigService.getBotToken() + "/sendVideo";
-
-            Map<String, Object> json = new HashMap<>();
-            json.put("chat_id", chatId);
-            json.put("video", videoFileId); // Используем file_id видео
-            if (caption != null && !caption.isEmpty()) {
-                json.put("caption", caption);
-            }
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            HttpEntity<Map<String, Object>> request = new HttpEntity<>(json, headers);
-
-            ResponseEntity<String> response = restTemplate.postForEntity(url, request, String.class);
-            System.out.println("✅ Видео успешно отправлено: " + response.getBody());
-
-        } catch (Exception e) {
-            System.err.println("❌ Ошибка при отправке видео: " + e.getMessage());
-            e.printStackTrace();
-        }
+        messageService.sendMediaGroup(botConfigService.getChatId(), photoIds, videoIds, text);
+        postService.deletePost(post.getId());
     }
 
 
-    public void sendPhoto(long chatId, String fileId, String caption) {
-
-        if (!checkPostFileId(fileId)) {
-            return;
-        }
-
-        String url = "https://api.telegram.org/bot" + botConfigService.getBotToken() + "/sendPhoto";
-
-        Map<String, Object> json = new HashMap<>();
-        json.put("chat_id", chatId);
-        json.put("photo", fileId);  // Передаём file_id
-        json.put("caption", caption != null ? caption : ""); // Подпись (если есть)
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<Map<String, Object>> request = new HttpEntity<>(json, headers);
-
-        try {
-            restTemplate.postForEntity(url, request, String.class);
-            System.out.println("✅ Фото успешно отправлено.");
-        } catch (Exception e) {
-            System.err.println("❌ Ошибка при отправке фото: " + e.getMessage());
-            e.printStackTrace();
-        }
-    }
 }
