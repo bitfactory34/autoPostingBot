@@ -53,7 +53,7 @@ public class AdminService {
         String text = "Вы редактируете пост (ID: " + postId + ").\n" +
                 "Выберите действие ниже или нажмите ✅ Готово, когда закончите:";
 
-        List<String> keyboard = List.of("✏ Изменить текст", "🖼 Изменить медиа", "✅ Готово");
+        List<String> keyboard = List.of("✏ Изменить текст", "🖼 Изменить медиа", "✅ Готово", "\uD83D\uDCE4 Добавить медиа");
         messageService.sendKeyboard(chatId, text, keyboard);
     }
 
@@ -61,7 +61,7 @@ public class AdminService {
         EditPostSession session = editSessionManager.getSession(chatId);
         List<String> photoIds = new ArrayList<>();
         List<String> videoIds = new ArrayList<>();
-        messageService.sendMessage(chatId, "Ваш измененный пост: ");
+        messageService.sendMessage(chatId, "\uD83D\uDCDD Ваш измененный пост: ");
 
         for (Map.Entry<Long, String> entry : session.getNewPhotos().entrySet()) {
             photoIds.add(entry.getValue());
@@ -71,8 +71,8 @@ public class AdminService {
         }
         messageService.sendMediaGroup(chatId, photoIds, videoIds, session.getNewText());
 
-        List<String> keyboard = List.of("Сохранить", "Продолжить редактирование");
-        messageService.sendKeyboard(chatId, "Выберете действие: ", keyboard);
+        List<String> keyboard = List.of("✅ Сохранить", "\uD83D\uDCBE Продолжить редактирование");
+        messageService.sendKeyboard(chatId, "\uD83C\uDFAF Выберете действие: ", keyboard);
     }
 
     public void savePostAfterEditing(long chatId) {
@@ -88,34 +88,34 @@ public class AdminService {
         for (Map.Entry<Long, String> entry : session.getNewVideos().entrySet()) {
             postService.saveVideo(entry.getValue(), post);
         }
-        messageService.removeReplyKeyboard(chatId, "Пост успешно сохранен");
+        messageService.removeReplyKeyboard(chatId, "✅ Пост успешно сохранен");
     }
 
     public void deleteMedia(long chatId, long mediaId) {
         EditPostSession session = editSessionManager.getSession(chatId);
         if (session.getNewPhotos().containsKey(mediaId)) {
             session.getNewPhotos().remove(mediaId);
-            messageService.sendMessage(chatId, "Фото удалено");
+            messageService.sendMessage(chatId, "\uD83D\uDDD1 Фото удалено");
         } else if (session.getNewVideos().containsKey(mediaId)) {
             session.getNewVideos().remove(mediaId);
-            messageService.sendMessage(chatId, "Видео удалено");
+            messageService.sendMessage(chatId, "\uD83D\uDDD1 Видео удалено");
         } else {
-            messageService.sendMessage(chatId, "Что то пошло не так");
+            messageService.sendMessage(chatId, "⚠\uFE0F Что то пошло не так");
         }
     }
 
     public void editMedia(long chatId, long mediaId) {
-        messageService.sendMessage(chatId, "Отправьте другое фото или видео");
+        messageService.sendMessage(chatId, "\uD83D\uDD01 Отправьте другое фото или видео");
         messageService.waitForMessage(chatId, message -> {
             EditPostSession session = editSessionManager.getSession(chatId);
             if (session.getNewPhotos().containsKey(mediaId)) {
                 session.getNewPhotos().put(mediaId, message.getPhoto().getFirst().getFile_id());
-                messageService.sendMessage(chatId, "Фото обновлено");
+                messageService.sendMessage(chatId, "\uD83D\uDCF7 Фото обновлено");
             } else if (session.getNewVideos().containsKey(mediaId)) {
                 session.getNewVideos().put(mediaId, message.getVideo().getFile_id());
-                messageService.sendMessage(chatId, "Видео обновлено");
+                messageService.sendMessage(chatId, "\uD83C\uDFA5 Видео обновлено");
             } else {
-                messageService.sendMessage(chatId, "Что то пошло не так");
+                messageService.sendMessage(chatId, "⚠\uFE0F Что то пошло не так");
             }
         });
     }
@@ -137,9 +137,26 @@ public class AdminService {
     public void addMediaToPost(long chatId) {
         EditPostSession session = editSessionManager.getSession(chatId);
         if (session == null) {
-            messageService.sendMessage(chatId, "Сессия еще не началась");
+            messageService.sendMessage(chatId, "\uD83D\uDEAB Сессия еще не началась");
+            return;
         }
+        session.setWaitingForMedia(true);
+        messageService.sendMessage(chatId, "\uD83D\uDCE4 Отправьте фото или видео");
+        messageService.waitForMessage(chatId, message -> {
+            System.out.println("Бот получил сообщение");
+            Post post = postService.getPost(session.getPostId());
 
+            if (message.getVideo() != null) {
+                System.out.println("бот получил видео");
+                session.getNewVideos().put(postService.saveVideo(message.getVideo().getFile_id(), post), message.getVideo().getFile_id());
+                messageService.sendMessage(chatId, "\uD83C\uDFA5 Видео добавлено");
+            }
+            if (message.getPhoto() != null) {
+                System.out.println("бот получил фото");
+                session.getNewPhotos().put(postService.savePhoto(message.getPhoto().getFirst().getFile_id(), post), message.getPhoto().getFirst().getFile_id());
+                messageService.sendMessage(chatId, "\uD83D\uDCF7 Фото добавлено");
+            }
+        });
     }
 
     public void showPostMedia(long chatId) {
@@ -165,10 +182,10 @@ public class AdminService {
         }
 
         if (photoIds.isEmpty() && videoIds.isEmpty()) {
-            messageService.sendMessage(chatId, "В этом посте нет видео или фото");
+            messageService.sendMessage(chatId, "\uD83D\uDEAB В этом посте нет видео или фото");
         }
 
-        String text = "Выберете действие: ";
+        String text = "\uD83C\uDFAF Выберете действие: ";
 
         for (long photoId : photoIds) {
             List<List<Map<String, Object>>> keyboard = List.of(
@@ -187,10 +204,10 @@ public class AdminService {
         for (long videoId : videoIds) {
             List<List<Map<String, Object>>> keyboard = List.of(
                     List.of(
-                            messageService.button("✏\uFE0F Редактировать медиа", "EDIT_FILE:" + videoId)
+                            messageService.button("✏\uFE0F Редактировать", "EDIT_FILE:" + videoId)
                     ),
                     List.of(
-                            messageService.button("❌ Удалить медиа", "DELETE_FILE:" + videoId)
+                            messageService.button("❌ Удалить", "DELETE_FILE:" + videoId)
                     )
             );
             messageService.sendMediaGroup(chatId, List.of(session.getNewVideos().get(videoId)), new ArrayList<>(), "");
@@ -238,7 +255,7 @@ public class AdminService {
         if (!sessionManager.hasSession(chatId)) return;
 
         if (update.getMessage().getText() != null && !update.getMessage().getText().startsWith("/done")) {
-            messageService.sendMessage(chatId, "Это не фото и не видео");
+            messageService.sendMessage(chatId, "❗\uFE0F Это не фото и не видео");
             return;
         }
 
@@ -247,12 +264,13 @@ public class AdminService {
 
         if (message.getPhoto() != null) {
             session.addPhoto(message.getPhoto().getFirst().getFile_id());
+            messageService.sendMessage(chatId, "✅ Фото добавлено");
         }
 
         if (message.getVideo() != null) {
             session.addVideo(message.getVideo().getFile_id());
+            messageService.sendMessage(chatId, "✅ Видео добавлено");
         }
-        messageService.sendMessage(chatId, "✅ Добавлено");
     }
 
     public void handleDoneCommandWithCreation(long chatId) {

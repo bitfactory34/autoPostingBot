@@ -74,21 +74,24 @@ public class TelegramBotService {
 
             if (postSessionManager.hasSession(update.getMessage().getChat().getId())) {
                 if (postSessionManager.getSession(update.getMessage().getChat().getId()).isWaitingForMedia()) {
-                    System.out.println("бот зашел в метод обработки медиа");
-                    adminService.handleMediaMessage(update);
                     if (update.getMessage().getText() != null) {
                         if (update.getMessage().getText().startsWith("/done")) {
                             adminService.handleDoneCommandWithCreation(update.getMessage().getChat().getId());
                             return;
                         }
                     }
+                    System.out.println("бот зашел в метод обработки медиа");
+                    adminService.handleMediaMessage(update);
                     return;
                 }
             }
             
             if (editSessionManager.hasSession(update.getMessage().getChat().getId())) {
                 if (update.getMessage().getText() != null) {
-                    if (update.getMessage().getText().startsWith("✏ Изменить текст")) {
+                    if (update.getMessage().getText().startsWith("\uD83D\uDCE4 Добавить медиа")) {
+                        adminService.addMediaToPost(update.getMessage().getChat().getId());
+                        return;
+                    }else if (update.getMessage().getText().startsWith("✏ Изменить текст")) {
                         adminService.editPostText(update.getMessage().getChat().getId());
                         return;
                     } else if (update.getMessage().getText().startsWith("🖼 Изменить медиа")) {
@@ -97,10 +100,10 @@ public class TelegramBotService {
                     } else if (update.getMessage().getText().startsWith("✅ Готово")) {
                         adminService.finishEditing(update.getMessage().getChat().getId());
                         return;
-                    } else if (update.getMessage().getText().startsWith("Сохранить")) {
+                    } else if (update.getMessage().getText().startsWith("✅ Сохранить")) {
                         adminService.savePostAfterEditing(update.getMessage().getChat().getId());
                         return;
-                    } else if (update.getMessage().getText().startsWith("Продолжить редактирование")) {
+                    } else if (update.getMessage().getText().startsWith("\uD83D\uDCBE Продолжить редактирование")) {
                         List<String> keyboard = List.of("✏ Изменить текст", "🖼 Изменить медиа", "✅ Готово");
                         messageService.sendKeyboard(update.getMessage().getChat().getId(), "Продолжаем редактирование", keyboard);
                         return;
