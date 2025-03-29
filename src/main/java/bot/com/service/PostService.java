@@ -2,7 +2,6 @@ package bot.com.service;
 
 import bot.com.model.Photo;
 import bot.com.model.Post;
-import bot.com.model.TelegramUpdate;
 import bot.com.model.Video;
 import bot.com.repository.PhotoRepository;
 import bot.com.repository.PostRepository;
@@ -11,7 +10,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 public class PostService {
@@ -46,22 +44,48 @@ public class PostService {
         postRepository.deleteById(postId);
     }
 
+    public long getPhotoByFileId(String fileId) {
+        return photoRepository.findIdByFileId(fileId);
+    }
+
+    public long getVideoByFileId(String fileId) {
+        return videoRepository.findIdByFileId(fileId);
+    }
+
+    public void deleteVideo(long videoId) {
+        videoRepository.deleteById(videoId);
+    }
+
+    public void deletePhoto(long photoId) {
+        photoRepository.deleteById(photoId);
+    }
+
     public Post savePost(Post post) {
         return postRepository.save(post);
     }
 
-    public void savePhoto(String fileId, Post post) {
+    public long savePhoto(String fileId, Post post) {
         Photo photo = new Photo();
         photo.setFileId(fileId);
         photo.setPost(post);
         photoRepository.save(photo);
+        return photo.getId();
     }
 
-    public void saveVideo(String fileId, Post post) {
+    public List<String> getAllPhotosById(List<Long> photoIds) {
+        return photoRepository.findFileIdsByIds(photoIds);
+    }
+
+    public List<String> getAllVideosById(List<Long> videoIds) {
+        return videoRepository.findFileIdsByIds(videoIds);
+    }
+
+    public long saveVideo(String fileId, Post post) {
         Video video = new Video();
         video.setFileId(fileId);
         video.setPost(post);
         videoRepository.save(video);
+        return video.getId();
     }
 
 

@@ -4,7 +4,9 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -13,21 +15,13 @@ public class EditPostSession {
     private Long postId;
 
     private String newText;
-    private List<String> newPhotos = new ArrayList<>();
-    private List<String> newVideos = new ArrayList<>();
+    private Map<Long, String> newPhotos = new HashMap<>();
+    private Map<Long, String> newVideos = new HashMap<>();
 
-    private boolean waitingForText = false;
-    private boolean waitingForPhoto = false;
-    private boolean waitingForVideo = false;
+    private boolean isWaitingForMedia;
 
     public EditPostSession(Long userId, Long postId) {
         this.userId = userId;
         this.postId = postId;
-    }
-
-    public void resetFlags() {
-        waitingForText = false;
-        waitingForPhoto = false;
-        waitingForVideo = false;
     }
 }

@@ -90,7 +90,7 @@ public class MessageService {
         }
     }
 
-    public void sendOneTimeKeyboard(long chatId, String text, List<String> buttons) {
+    public void sendKeyboard(long chatId, String text, List<String> buttons) {
         String url = "https://api.telegram.org/bot" + botConfigService.getBotToken() + "/sendMessage";
 
         // Каждая кнопка — на отдельной строке
@@ -101,7 +101,7 @@ public class MessageService {
         Map<String, Object> replyMarkup = new HashMap<>();
         replyMarkup.put("keyboard", keyboard);
         replyMarkup.put("resize_keyboard", true);
-        replyMarkup.put("one_time_keyboard", true); // <- одноразовая клавиатура
+        replyMarkup.put("one_time_keyboard", false);
 
         Map<String, Object> request = new HashMap<>();
         request.put("chat_id", chatId);
@@ -128,11 +128,9 @@ public class MessageService {
     public void sendMediaGroup(long chatId, List<String> photoIds, List<String> videoIds, String caption) {
         String url = "https://api.telegram.org/bot" + botConfigService.getBotToken() + "/sendMediaGroup";
 
-
-//        if ((photoIds == null || photoIds.isEmpty()) || (videoIds == null || videoIds.isEmpty())) {
-//            sendMessage(chatId, caption);
-//            return;
-//        }
+        if (photoIds.isEmpty() && videoIds.isEmpty()) {
+            sendMessage(chatId, caption);
+        }
 
         List<Map<String, Object>> media = new ArrayList<>();
 
