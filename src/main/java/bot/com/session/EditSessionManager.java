@@ -17,10 +17,6 @@ public class EditSessionManager {
         return sessions.get(userId);
     }
 
-    public void endSession(Long userId) {
-        sessions.remove(userId);
-    }
-
     public boolean hasSession(Long userId) {
         return sessions.containsKey(userId);
     }

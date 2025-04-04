@@ -1,5 +1,6 @@
 package bot.com.service;
 
+import bot.com.controller.MessageController;
 import bot.com.model.Admin;
 import bot.com.model.Photo;
 import bot.com.model.Post;
@@ -9,11 +10,7 @@ import bot.com.repository.PostRepository;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.sql.Time;
 import java.util.List;
-import java.util.Optional;
-import java.util.Timer;
-import java.util.TimerTask;
 
 @Service
 public class PostScheduler {
@@ -22,14 +19,14 @@ public class PostScheduler {
     private final AdminRepository adminRepository;
     private final PostRepository postRepository;
     private final PostService postService;
-    private final MessageService messageService;
+    private final MessageController messageController;
 
-    public PostScheduler(BotConfigService botSettingsService, AdminRepository adminRepository, PostRepository postRepository, PostService postService, MessageService messageService) {
+    public PostScheduler(BotConfigService botSettingsService, AdminRepository adminRepository, PostRepository postRepository, PostService postService, MessageController messageController) {
         this.botConfigService = botSettingsService;
         this.adminRepository = adminRepository;
         this.postRepository = postRepository;
         this.postService = postService;
-        this.messageService = messageService;
+        this.messageController = messageController;
     }
 
     @Scheduled(fixedRate = 600000)
@@ -53,11 +50,11 @@ public class PostScheduler {
 
     private void notifyAdmins(String text) {
         List<Long> adminIds = adminRepository.findAll().stream()
-                .map(Admin::getTelegramId)
+                .map(Admin::getChatId)
                 .toList();
 
         for (Long adminId : adminIds) {
-            messageService.sendMessage(adminId, text);
+            messageController.sendMessage(adminId, text);
         }
     }
 
@@ -67,11 +64,11 @@ public class PostScheduler {
         String text = post.getText();
 
         if (photoIds.isEmpty() && videoIds.isEmpty()) {
-            messageService.sendMessage(botConfigService.getChatId(), text);
+            messageController.sendMessage(botConfigService.getChatId(), text);
             postService.deletePost(post.getId());
             return;
         }
-        messageService.sendMediaGroup(botConfigService.getChatId(), photoIds, videoIds, text);
+        messageController.sendMessage(botConfigService.getChatId(), photoIds, videoIds, text);
         postService.deletePost(post.getId());
         System.out.println("📤 Пост опубликован (ID: " + post.getId() + ")");
     }

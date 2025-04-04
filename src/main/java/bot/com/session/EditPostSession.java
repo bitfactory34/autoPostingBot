@@ -2,8 +2,6 @@ package bot.com.session;
 
 import lombok.Getter;
 import lombok.Setter;
-
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,17 +9,19 @@ import java.util.Map;
 @Getter
 @Setter
 public class EditPostSession {
-    private Long userId;
+    private Long chatId;
     private Long postId;
 
     private String newText;
     private Map<Long, String> newPhotos = new HashMap<>();
     private Map<Long, String> newVideos = new HashMap<>();
+    private List<Long> messageIdPost;
+    private Long messageIdKeyboard;
 
     private boolean isWaitingForMedia;
 
     public EditPostSession(Long userId, Long postId) {
-        this.userId = userId;
+        this.chatId = userId;
         this.postId = postId;
     }
 }
