@@ -17,8 +17,9 @@ public class Photo {
     private String fileId;
 
     @ManyToOne
-    @JoinColumn(name = "post_id")
+    @JoinColumn(name = "post_id", nullable = false)
     private Post post;
+
 
     // геттеры, сеттеры и т.д.
 }

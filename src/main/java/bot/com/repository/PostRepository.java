@@ -10,4 +10,5 @@ import java.util.List;
 public interface PostRepository extends JpaRepository<Post, Long> {
     Post findFirstByOrderByIdAsc();
     List<Post> findAllByOrderByIdAsc();
+    Post findPostById(long id);
 }

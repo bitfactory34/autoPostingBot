@@ -1,5 +1,6 @@
 package bot.com.service;
 
+import bot.com.config.BotConfig;
 import bot.com.controller.MessageController;
 import bot.com.model.Admin;
 import bot.com.model.Photo;
@@ -15,24 +16,27 @@ import java.util.List;
 @Service
 public class PostScheduler {
 
-    private final BotConfigService botConfigService;
     private final AdminRepository adminRepository;
     private final PostRepository postRepository;
     private final PostService postService;
     private final MessageController messageController;
+    private final BotSettingsService botSettingsService;
+    private final BotConfig botConfig;
+    private boolean isAdminsNotified = false;
 
-    public PostScheduler(BotConfigService botSettingsService, AdminRepository adminRepository, PostRepository postRepository, PostService postService, MessageController messageController) {
-        this.botConfigService = botSettingsService;
+    public PostScheduler(AdminRepository adminRepository, PostRepository postRepository, PostService postService, MessageController messageController, BotSettingsService botSettingsService, BotConfig botConfig) {
         this.adminRepository = adminRepository;
         this.postRepository = postRepository;
         this.postService = postService;
         this.messageController = messageController;
+        this.botSettingsService = botSettingsService;
+        this.botConfig = botConfig;
     }
 
-    @Scheduled(fixedRate = 600000)
+    @Scheduled(fixedRate = 300_000)
     public void checkPostSchedule() {
-        long lastPostTime = botConfigService.getLastPostTime();
-        long interval = botConfigService.getInterval();
+        long lastPostTime = botSettingsService.getLastPostTime();
+        long interval = botSettingsService.getInterval();
         long now = System.currentTimeMillis();
 
         long nextPostTime = lastPostTime + interval;
@@ -40,10 +44,15 @@ public class PostScheduler {
         if (now >= nextPostTime) {
             Post post = postRepository.findFirstByOrderByIdAsc();
             if (post == null) {
-                notifyAdmins("📭 Нет постов для публикации.");
+                if (!isAdminsNotified) {
+                    notifyAdmins("📭 Нет постов для публикации.");
+                    isAdminsNotified = true;
+                }
                 return;
             }
+            isAdminsNotified = false;
             publishPost(post);
+            postRepository.delete(post);
             notifyAdmins("⏰ Пост успешно опубликован");
         }
     }
@@ -59,17 +68,16 @@ public class PostScheduler {
     }
 
     public void publishPost(Post post) {
+        System.out.println("📤 Публикация поста с ID: " + post.getId());
         List<String> photoIds = postService.getPhotosByPost(post).stream().map(Photo::getFileId).toList();
         List<String> videoIds = postService.getVideosByPost(post).stream().map(Video::getFileId).toList();
         String text = post.getText();
 
         if (photoIds.isEmpty() && videoIds.isEmpty()) {
-            messageController.sendMessage(botConfigService.getChatId(), text);
-            postService.deletePost(post.getId());
+            messageController.sendMessage(botConfig.getChatId(), text);
             return;
         }
-        messageController.sendMessage(botConfigService.getChatId(), photoIds, videoIds, text);
-        postService.deletePost(post.getId());
-        System.out.println("📤 Пост опубликован (ID: " + post.getId() + ")");
+        messageController.sendMessage(botConfig.getChatId(), photoIds, videoIds, text);
+        botSettingsService.updateLastPostTime(System.currentTimeMillis());
     }
 }
