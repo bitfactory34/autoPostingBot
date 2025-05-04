@@ -4,8 +4,6 @@ import bot.com.controller.MessageController;
 import bot.com.session.GlobalSessionManager;
 import bot.com.model.Post;
 import bot.com.session.EditPostSession;
-import bot.com.session.PostViewSession;
-import bot.com.session.PostViewSessionManager;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -17,21 +15,19 @@ import java.util.Optional;
 public class PostEditService {
     private final PostService postService;
     private final GlobalSessionManager globalManager;
-    private final PostViewSessionManager viewSessionManager;
     private final MessageController messageController;
 
-    public PostEditService(PostService postService, GlobalSessionManager globalManager, PostViewSessionManager viewSessionManager, MessageController messageController) {
+    public PostEditService(PostService postService, GlobalSessionManager globalManager, MessageController messageController) {
         this.postService = postService;
         this.globalManager = globalManager;
-        this.viewSessionManager = viewSessionManager;
         this.messageController = messageController;
     }
 
 
-    public void startEditingPost(long postId, long chatId) {
-        PostViewSession viewSession = viewSessionManager.getOrCreateSession(chatId);
+    public void startEditingPost(int postId, long chatId) {
+        globalManager.clearSession(chatId);
 
-        Post post = postService.getPost(viewSession.getPosts().get(viewSession.getCurrentIndex()));
+        Post post = postService.getAllPosts().get(postId);
 
         globalManager.startSession(new EditPostSession(chatId, postId));
         EditPostSession session = globalManager.getSession(chatId, EditPostSession.class).orElse(null);
@@ -39,31 +35,32 @@ public class PostEditService {
 
         session.setNewText(post.getText());
 
-        session.setMessageIdPost(viewSession.getMessageIdPost());
-        session.setMessageIdKeyboard(viewSession.getMessageIdKeyboard());
+        session.setPostId(post.getId());
 
         post.getPhotos().forEach(photo -> session.getPhotos().add(photo.getFileId()));
         post.getVideos().forEach(video -> session.getVideos().add(video.getFileId()));
-//
-//        post.getPhotos().forEach(photo -> session.getNewPhotos().put(photo.getId(), photo.getFileId()));
-//        post.getVideos().forEach(video -> session.getNewVideos().put(video.getId(), video.getFileId()));
-        messageController.editMessageTextAndKeyboard(chatId, viewSession.getMessageIdKeyboard(), "📝 Так сейчас выглядит ваш пост:", List.of(List.of(messageController.button("✏ Изменить текст", "EDIT_TEXT"), messageController.button("🖼 Изменить медиа", "SHOW_MEDIA_POST:" + 0)), List.of(messageController.button("Добавить медиа", "ADD_MEDIA"), messageController.button("Назад", "SHOW_POST:" + viewSession.getCurrentIndex()))));
+
+        showMainMenuEditing(chatId);
     }
 
     public void savePostAfterEditing(long chatId) {
-//        EditPostSession session = globalManager.getSession(chatId);
-//        postService.deletePost(session.getPostId());
-//        Post post = new Post();
-//        post.setText(session.getNewText());
-//        post = postService.savePost(post);
+        EditPostSession session = globalManager.getSession(chatId, EditPostSession.class).orElse(null);
+        if (session == null) return;
 
-//        for (Map.Entry<Long, String> entry : session.getNewPhotos().entrySet()) {
-//            postService.savePhoto(entry.getValue(), post);
-//        }
-//        for (Map.Entry<Long, String> entry : session.getNewVideos().entrySet()) {
-//            postService.saveVideo(entry.getValue(), post);
-//        }
-        messageController.removeReplyKeyboard(chatId, "✅ Пост успешно сохранен");
+        System.out.println("Удаляем пост: " + session.getPostId());
+        postService.delete(session.getPostId());
+
+        Post post = new Post();
+        post.setText(session.getNewText());
+        post = postService.savePost(post);
+
+        Optional.ofNullable(session.getMessageIdPost()).ifPresent(ids -> ids.forEach(id -> messageController.deleteMessage(chatId, id)));
+        for (String photoId : session.getPhotos()) postService.savePhoto(photoId, post);
+
+        for (String videoId : session.getVideos()) postService.saveVideo(videoId, post);
+
+
+        messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Пост успешно изменен", List.of(List.of(messageController.button("Назад", "POSTS"))));
     }
 
     public void deleteMedia(long chatId, int mediaId) {
@@ -82,7 +79,7 @@ public class PostEditService {
     public void editMedia(long chatId, int mediaId) {
         EditPostSession session = globalManager.getSession(chatId, EditPostSession.class).orElse(null);
         if (session == null) return;
-        messageController.editMessageText(chatId,session.getMessageIdKeyboard() ,"\uD83D\uDD01 Отправьте другое фото или видео");
+        messageController.editMessageText(chatId,session.getMessageIdKeyboard() ,"Отправьте другое фото или видео");
 
         if (session.getPhotos().size() - 1 >= mediaId && !session.getPhotos().isEmpty()) {
             session.getPhotos().remove(mediaId);
@@ -93,11 +90,11 @@ public class PostEditService {
         messageController.waitForMessage(chatId, message -> {
             if (message.getVideo() != null) {
                 session.getVideos().add(message.getVideo().getFile_id());
-                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "\uD83C\uDFA5 Видео обновлено", List.of(List.of(messageController.button("Назад", "CONTINUE_EDITING"))));
+                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Видео обновлено", List.of(List.of(messageController.button("<<Назад", "CONTINUE_EDITING"))));
             }
             if (message.getPhoto() != null) {
                 session.getPhotos().add(message.getPhoto().getFirst().getFile_id());
-                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "\uD83C\uDFA5 Фото обновлено", List.of(List.of(messageController.button("Назад", "CONTINUE_EDITING"))));
+                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Фото обновлено", List.of(List.of(messageController.button("<<Назад", "CONTINUE_EDITING"))));
             }
             messageController.deleteMessage(chatId, message.getMessage_id());
         });
@@ -106,7 +103,7 @@ public class PostEditService {
     public void editPostText(long chatId) {
         EditPostSession session = globalManager.getSession(chatId, EditPostSession.class).orElse(null);
         if (session == null) return;
-        messageController.editMessageText(chatId, session.getMessageIdKeyboard(), "✍️ Введите новый текст для поста:");
+        messageController.editMessageText(chatId, session.getMessageIdKeyboard(), "Введите новый текст для поста:");
         messageController.waitForMessage(chatId, message -> {
             String text = message.getText();
             if (text != null && !text.isEmpty()) {
@@ -120,15 +117,15 @@ public class PostEditService {
     public void addMediaToPost(long chatId) {
         EditPostSession session = globalManager.getSession(chatId, EditPostSession.class).orElse(null);
         if (session == null) return;
-        messageController.editMessageText(chatId, session.getMessageIdKeyboard(), "\uD83D\uDCE4 Отправьте фото или видео, только одно!");
+        messageController.editMessageText(chatId, session.getMessageIdKeyboard(), "Отправьте фото или видео, только одно!");
         messageController.waitForMessage(chatId, message -> {
             if (message.getVideo() != null) {
                 session.getVideos().add(message.getVideo().getFile_id());
-                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "\uD83C\uDFA5 Видео добавлено", List.of(List.of(messageController.button("Добавить еще", "ADD_MEDIA")), List.of(messageController.button("Назад", "CONTINUE_EDITING"))));
+                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Видео добавлено", List.of(List.of(messageController.button("Добавить еще", "ADD_MEDIA")), List.of(messageController.button("<<Назад", "CONTINUE_EDITING"))));
             }
             if (message.getPhoto() != null) {
                 session.getPhotos().add(message.getPhoto().getFirst().getFile_id());
-                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "\uD83C\uDFA5 Фото добавлено", List.of(List.of(messageController.button("Добавить еще", "ADD_MEDIA")), List.of(messageController.button("Назад", "CONTINUE_EDITING"))));
+                messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Фото добавлено", List.of(List.of(messageController.button("Добавить еще", "ADD_MEDIA")), List.of(messageController.button("<<Назад", "CONTINUE_EDITING"))));
             }
             messageController.deleteMessage(chatId, message.getMessage_id());
         });
@@ -157,9 +154,9 @@ public class PostEditService {
 
 // Строка с "Предыдущий" и "Следующий"
         List<Map<String, Object>> navButtons = new ArrayList<>();
-        if (mediaId > 0) navButtons.add(messageController.button("◀ Предыдущий", "SHOW_MEDIA_POST:" + (mediaId - 1)));
+        if (mediaId > 0) navButtons.add(messageController.button("< Предыдущий", "SHOW_MEDIA_POST:" + (mediaId - 1)));
         if (mediaId < session.getVideos().size() - 1 + session.getPhotos().size())
-            navButtons.add(messageController.button("Следующий ▶", "SHOW_MEDIA_POST:" + (mediaId + 1)));
+            navButtons.add(messageController.button("Следующий >", "SHOW_MEDIA_POST:" + (mediaId + 1)));
         if (!navButtons.isEmpty()) keyboard.add(navButtons);
 
 // Всегда добавляем эти действия
@@ -169,28 +166,9 @@ public class PostEditService {
         session.setMessageIdKeyboard(messageController.sendMessageWithKeyboard(chatId, "Выберите действие для поста:", keyboard));
     }
 
-//    public void finishEditing(long chatId) {
-//        EditPostSession session = globalManager.getSession(chatId);
-//        List<String> photoIds = new ArrayList<>();
-//        List<String> videoIds = new ArrayList<>();
-//        messageController.sendMessage(chatId, "\uD83D\uDCDD Ваш измененный пост: ");
-////
-////        for (Map.Entry<Long, String> entry : session.getNewPhotos().entrySet()) {
-////            photoIds.add(entry.getValue());
-////        }
-////        for (Map.Entry<Long, String> entry : session.getNewVideos().entrySet()) {
-////            videoIds.add(entry.getValue());
-////        }
-//        messageController.sendMessage(chatId, photoIds, videoIds, session.getNewText());
-//
-//        List<String> keyboard = List.of("✅ Сохранить", "\uD83D\uDCBE Продолжить редактирование");
-//        messageController.sendKeyboard(chatId, "\uD83C\uDFAF Выберете действие: ", keyboard);
-//    }
-
     public void showMainMenuEditing(long chatId) {
         EditPostSession session = globalManager.getSession(chatId, EditPostSession.class).orElse(null);
         if (session == null) return;
-        PostViewSession viewSession = viewSessionManager.getOrCreateSession(chatId);
 
         Optional.ofNullable(session.getMessageIdPost()).ifPresent(ids -> ids.forEach(id -> messageController.deleteMessage(chatId, id)));
         Optional.of(session.getMessageIdKeyboard()).ifPresent(id -> messageController.deleteMessage(chatId, id));
@@ -198,7 +176,7 @@ public class PostEditService {
         session.setMessageIdPost(messageController.sendMessage(chatId, session.getPhotos(), session.getVideos(), session.getNewText()));
 
         // Отправляем клавиатуру под сообщением
-        List<List<Map<String, Object>>> keyboard = List.of(List.of(messageController.button("✏ Изменить текст", "EDIT_TEXT"), messageController.button("🖼 Изменить медиа", "SHOW_MEDIA_POST:" + 0)), List.of(messageController.button("Добавить медиа", "ADD_MEDIA"), messageController.button("Назад", "SHOW_POST:" + viewSession.getCurrentIndex())));
-        session.setMessageIdKeyboard(messageController.sendMessageWithKeyboard(chatId, "📝 Так сейчас выглядит ваш пост:", keyboard));
+        List<List<Map<String, Object>>> keyboard = List.of(List.of(messageController.button("Изменить текст", "EDIT_TEXT"), messageController.button("Изменить медиа", "SHOW_MEDIA_POST:" + 0)), List.of(messageController.button("Добавить медиа", "ADD_MEDIA"), messageController.button("<<Назад", "POSTS")), List.of(messageController.button("Сохранить", "DONE_EDITING")));
+        session.setMessageIdKeyboard(messageController.sendMessageWithKeyboard(chatId, "Так сейчас выглядит ваш пост:", keyboard));
     }
 }

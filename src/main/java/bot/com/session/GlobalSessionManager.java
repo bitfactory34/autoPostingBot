@@ -29,6 +29,11 @@ public class GlobalSessionManager {
     public boolean hasSession(Long chatId) {
         return sessions.containsKey(chatId);
     }
+    public <T extends Session> boolean hasSession(Long chatId, Class<T> type) {
+        Session session = sessions.get(chatId);
+        return type.isInstance(session);
+    }
+
 
     public <T extends Session> Optional<T> getSession(Long chatId, Class<T> type) {
         Session session = sessions.get(chatId);

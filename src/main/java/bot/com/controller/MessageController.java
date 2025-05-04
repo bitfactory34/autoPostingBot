@@ -5,25 +5,22 @@ import bot.com.model.TelegramUpdate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Getter;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.jetbrains.annotations.NotNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-
 
 @Service
 public class MessageController {
     private final BotConfig botConfig;
     private final RestTemplate restTemplate;
+    private static final Logger logger = LoggerFactory.getLogger(WebhookController.class);
     @Getter
     private final Map<Long, CompletableFuture<TelegramUpdate.Message>> waitingUsers = new HashMap<>();
 
@@ -32,44 +29,22 @@ public class MessageController {
         this.restTemplate = restTemplate;
     }
 
-
     public Long sendMessage(long chatId, String text) {
-        System.out.println("📩 Отправка сообщения:");
-        System.out.println("➡ chatId: " + chatId);
-        System.out.println("➡ text: \"" + text + "\"");
-
         if (text == null || text.trim().isEmpty()) {
-            System.err.println("❌ Ошибка: Пустое сообщение. Отправка отменена.");
+            logger.warn("\uD83D\uDD34 Пустое сообщение, отправка отменена");
             return null;
         }
 
-        try {
-            String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/sendMessage";
+        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/sendMessage";
+        Map<String, Object> request = Map.of(
+                "chat_id", chatId,
+                "text", text
+        );
 
-            Map<String, Object> json = new HashMap<>();
-            json.put("chat_id", chatId);
-            json.put("text", text);
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            HttpEntity<Map<String, Object>> request = new HttpEntity<>(json, headers);
-
-            ResponseEntity<String> response = new RestTemplate().postForEntity(url, request, String.class);
-
-            System.out.println("✅ Ответ от Telegram: " + response.getBody());
-
-            // Извлекаем message_id из JSON-ответа
-            if (response.getBody() != null) {
-                ObjectMapper mapper = new ObjectMapper();
-                JsonNode root = mapper.readTree(response.getBody());
-                return root.path("result").path("message_id").asLong();
-            }
-        } catch (Exception e) {
-            System.err.println("❌ Ошибка при отправке сообщения: " + e.getMessage());
-            e.printStackTrace();
-        }
-        return null;
+        Map<String, Object> body = sendTelegramRequest(url, request);
+        return extractMessageId(body);
     }
+
     public List<Long> sendMessage(long chatId, List<String> photoIds, List<String> videoIds, String caption) {
         String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/sendMediaGroup";
 
@@ -77,38 +52,12 @@ public class MessageController {
             return List.of(sendMessage(chatId, caption));
         }
 
-        List<Map<String, Object>> media = new ArrayList<>();
-        int index = 0;
+        List<Map<String, Object>> media = getMaps(photoIds, videoIds, caption);
 
-        for (String id : photoIds) {
-            Map<String, Object> item = new HashMap<>();
-            item.put("type", "photo");
-            item.put("media", id);
-
-            if (index == 0 && caption != null && !caption.isBlank()) {
-                item.put("caption", caption);
-                item.put("parse_mode", "HTML");
-            }
-
-            media.add(item);
-            index++;
-        }
-
-        for (String id : videoIds) {
-            Map<String, Object> item = new HashMap<>();
-            item.put("type", "video");
-            item.put("media", id);
-            if (index == 0 && caption != null && !caption.isBlank()) {
-                item.put("caption", caption);
-                item.put("parse_mode", "HTML");
-            }
-            media.add(item);
-            index++;
-        }
-
-        Map<String, Object> json = new HashMap<>();
-        json.put("chat_id", chatId);
-        json.put("media", media);
+        Map<String, Object> json = Map.of(
+                "chat_id", chatId,
+                "media", media
+        );
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -116,160 +65,135 @@ public class MessageController {
 
         try {
             ResponseEntity<String> response = restTemplate.postForEntity(url, request, String.class);
-
-            // Получим message_ids из ответа
             return extractMessageIdsFromMediaGroup(response.getBody());
         } catch (Exception e) {
-            System.err.println("❌ Ошибка при отправке media_group: " + e.getMessage());
+            logger.error("\uD83D\uDD34 Ошибка при отправке media_group", e);
             return List.of();
         }
     }
 
+    @NotNull
+    private static List<Map<String, Object>> getMaps(List<String> photoIds, List<String> videoIds, String caption) {
+        List<Map<String, Object>> media = new ArrayList<>();
+        int index = 0;
+
+        for (String id : photoIds) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("type", "photo");
+            item.put("media", id);
+            if (index++ == 0 && caption != null && !caption.isBlank()) {
+                item.put("caption", caption);
+                item.put("parse_mode", "HTML");
+            }
+            media.add(item);
+        }
+
+        for (String id : videoIds) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("type", "video");
+            item.put("media", id);
+            if (index++ == 0 && caption != null && !caption.isBlank()) {
+                item.put("caption", caption);
+                item.put("parse_mode", "HTML");
+            }
+            media.add(item);
+        }
+        return media;
+    }
+
+    public long sendMessageWithKeyboard(long chatId, String text, List<List<Map<String, Object>>> keyboard) {
+        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/sendMessage";
+        Map<String, Object> replyMarkup = Map.of("inline_keyboard", keyboard);
+        Map<String, Object> request = Map.of(
+                "chat_id", chatId,
+                "text", text,
+                "reply_markup", replyMarkup
+        );
+
+        Map<String, Object> body = sendTelegramRequest(url, request);
+        return extractMessageId(body);
+    }
+
+    public void editMessageTextAndKeyboard(long chatId, long messageId, String newText, List<List<Map<String, Object>>> newKeyboard) {
+        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/editMessageText";
+        Map<String, Object> request = new HashMap<>();
+        request.put("chat_id", chatId);
+        request.put("message_id", messageId);
+        request.put("text", newText);
+        if (newKeyboard != null) {
+            request.put("reply_markup", Map.of("inline_keyboard", newKeyboard));
+        }
+        sendTelegramRequest(url, request);
+    }
+
+    public void editMessageText(long chatId, long messageId, String newText) {
+        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/editMessageText";
+        Map<String, Object> request = Map.of(
+                "chat_id", chatId,
+                "message_id", messageId,
+                "text", newText
+        );
+        sendTelegramRequest(url, request);
+    }
+
+    public void deleteMessage(long chatId, long messageId) {
+        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/deleteMessage";
+        Map<String, Object> request = Map.of(
+                "chat_id", chatId,
+                "message_id", messageId
+        );
+        sendTelegramRequest(url, request);
+    }
 
     public void waitForMessage(long chatId, Consumer<TelegramUpdate.Message> callback) {
         CompletableFuture<TelegramUpdate.Message> future = new CompletableFuture<>();
         waitingUsers.put(chatId, future);
-
         future.thenAccept(message -> {
             waitingUsers.remove(chatId);
-            callback.accept(message); // Передаём всё сообщение
+            callback.accept(message);
         });
     }
+
     public void receiveMessage(TelegramUpdate update) {
         long chatId = update.getMessage().getChat().getId();
-
         if (waitingUsers.containsKey(chatId)) {
             CompletableFuture<TelegramUpdate.Message> future = waitingUsers.get(chatId);
-            future.complete(update.getMessage()); // Передаём целиком
+            future.complete(update.getMessage());
             waitingUsers.remove(chatId);
         }
     }
 
-
-    public long sendMessageWithKeyboard(long chatId, String text, List<List<Map<String, Object>>> keyboard) {
-        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/sendMessage";
-
-        Map<String, Object> replyMarkup = new HashMap<>();
-        replyMarkup.put("inline_keyboard", keyboard);
-
-        Map<String, Object> request = new HashMap<>();
-        request.put("chat_id", chatId);
-        request.put("text", text);
-        request.put("reply_markup", replyMarkup);
-
-        try {
-            ResponseEntity<Map> response = restTemplate.postForEntity(url, request, Map.class);
-            Map<String, Object> body = response.getBody();
-            if (body != null && body.containsKey("result")) {
-                Map<String, Object> result = (Map<String, Object>) body.get("result");
-                return ((Number) result.get("message_id")).longValue();
-            }
-        } catch (Exception e) {
-            System.err.println("❌ Ошибка при отправке сообщения с клавиатурой: " + e.getMessage());
-        }
-
-        return -1;
-    }
-    public void editMessageTextAndKeyboard(long chatId, long messageId, String newText, List<List<Map<String, Object>>> newKeyboard) {
-        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/editMessageText";
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("chat_id", chatId);
-        body.put("message_id", messageId);
-        body.put("text", newText); // просто текст — без HTML и Markdown
-        if (newKeyboard != null) {
-            body.put("reply_markup", Map.of("inline_keyboard", newKeyboard));
-        }
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
-
-        try {
-            restTemplate.postForEntity(url, request, String.class);
-            System.out.println("✅ Текст и клавиатура обновлены без форматирования");
-        } catch (Exception e) {
-            System.err.println("❌ Ошибка при редактировании: " + e.getMessage());
-        }
-    }
-    public void editMessageText(long chatId, long messageId, String newText) {
-        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/editMessageText";
-
-        Map<String, Object> json = new HashMap<>();
-        json.put("chat_id", chatId);
-        json.put("message_id", messageId);
-        json.put("text", newText);
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<Map<String, Object>> request = new HttpEntity<>(json, headers);
-
-        try {
-            restTemplate.postForEntity(url, request, String.class);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-
-    public void deleteMessage(long chatId, long messageId) {
-        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/deleteMessage";
-
-        Map<String, Object> request = new HashMap<>();
-        request.put("chat_id", chatId);
-        request.put("message_id", messageId);
-
-        try {
-            restTemplate.postForObject(url, request, String.class);
-            System.out.println("🗑 Удалено сообщение (ID: " + messageId + ")");
-        } catch (Exception e) {
-            System.err.println("❌ Ошибка при удалении сообщения: " + e.getMessage());
-        }
-    }
-
-    //убрать в будущем
-    public void sendKeyboard(long chatId, String text, List<String> buttons) {
-        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/sendMessage";
-
-        // Каждая кнопка — на отдельной строке
-        List<List<String>> keyboard = buttons.stream()
-                .map(List::of)
-                .toList();
-
-        Map<String, Object> replyMarkup = new HashMap<>();
-        replyMarkup.put("keyboard", keyboard);
-        replyMarkup.put("resize_keyboard", true);
-        replyMarkup.put("one_time_keyboard", false);
-
-        Map<String, Object> request = new HashMap<>();
-        request.put("chat_id", chatId);
-        request.put("text", text);
-        request.put("reply_markup", replyMarkup);
-
-        restTemplate.postForObject(url, request, String.class);
-    }
-    public void removeReplyKeyboard(long chatId, String text) {
-        String url = "https://api.telegram.org/bot" + botConfig.getBotToken() + "/sendMessage";
-
-        Map<String, Object> replyMarkup = Map.of(
-                "remove_keyboard", true
-        );
-
-        Map<String, Object> request = new HashMap<>();
-        request.put("chat_id", chatId);
-        request.put("text", text);
-        request.put("reply_markup", replyMarkup);
-
-        restTemplate.postForObject(url, request, String.class);
-    }
-
-
     public Map<String, Object> button(String text, String callbackData) {
-        Map<String, Object> btn = new HashMap<>();
-        btn.put("text", text);
-        btn.put("callback_data", callbackData);
-        return btn;
+        return Map.of("text", text, "callback_data", callbackData);
     }
+
+    private Map<String, Object> sendTelegramRequest(String url, Map<String, Object> request) {
+        try {
+            ResponseEntity<Map<String, Object>> response = restTemplate.postForEntity(
+                    url,
+                    request,
+                    (Class<Map<String, Object>>) (Class<?>) Map.class
+            );
+            return response.getBody();
+        } catch (Exception e) {
+            logger.error("\uD83D\uDD34 Ошибка при отправке запроса в Telegram API", e);
+            return null;
+        }
+    }
+
+    private Long extractMessageId(Map<String, Object> body) {
+        if (body == null) {
+            logger.warn("Пустой ответ от Telegram API");
+            return -1L;
+        }
+        Object resultObj = body.get("result");
+        if (resultObj instanceof Map<?, ?> resultMap && resultMap.get("message_id") instanceof Number messageId) {
+            return messageId.longValue();
+        }
+        logger.warn("Не удалось извлечь message_id из ответа Telegram API: {}", body);
+        return -1L;
+    }
+
     private List<Long> extractMessageIdsFromMediaGroup(String responseBody) {
         List<Long> ids = new ArrayList<>();
         try {
@@ -280,7 +204,7 @@ public class MessageController {
                 }
             }
         } catch (Exception e) {
-            System.err.println("❌ Ошибка при разборе message_ids: " + e.getMessage());
+            logger.error("\uD83D\uDD34 Ошибка при разборе message_ids из media_group", e);
         }
         return ids;
     }

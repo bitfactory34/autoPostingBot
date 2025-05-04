@@ -25,7 +25,7 @@ public class CreatePostService {
 
     public void start(long chatId) {
         sessionManager.startSession(new PostCreationSession(chatId));
-        messageController.editMessageText(chatId,messageIdStorageService.getMessageId(chatId), "💬 Введите текст для нового поста:");
+        messageController.editMessageText(chatId,messageIdStorageService.getMessageId(chatId), "Введите текст для нового поста:");
         messageController.waitForMessage(chatId, message -> {
             PostCreationSession session = sessionManager.getSession(chatId, PostCreationSession.class).orElse(null);
             if (session == null) return;
@@ -44,7 +44,7 @@ public class CreatePostService {
         if (session == null) return;
 
         if (msg.getPhoto() == null && msg.getVideo() == null) {
-            messageController.editMessageText(chatId, messageIdStorageService.getMessageId(chatId), "❗️Это не фото и не видео");
+            messageController.editMessageText(chatId, messageIdStorageService.getMessageId(chatId), "Это не фото и не видео");
             try {
                 Thread.sleep(2000);
             } catch (InterruptedException e) {
@@ -60,7 +60,6 @@ public class CreatePostService {
         updatePostStatus(chatId, session);
     }
 
-
     public void endCreation(long chatId) {
         PostCreationSession session = sessionManager.getSession(chatId, PostCreationSession.class).orElse(null);
         if (session == null) return;
@@ -75,12 +74,12 @@ public class CreatePostService {
         for (String videoId : session.getVideoFileIds()) postService.saveVideo(videoId, post);
 
         sessionManager.clearSession(chatId);
-        messageController.editMessageTextAndKeyboard(chatId, messageIdStorageService.getMessageId(chatId),"\uD83C\uDF89 Пост успешно сохранён!", List.of(List.of(messageController.button("Назад", "POSTS"))));
+        messageController.editMessageTextAndKeyboard(chatId, messageIdStorageService.getMessageId(chatId),"Пост успешно сохранён!", List.of(List.of(messageController.button("<<Назад", "POSTS"))));
     }
 
     public void parse(long chatId) {
         sessionManager.startSession(new PostCreationSession(chatId));
-        messageController.editMessageText(chatId, messageIdStorageService.getMessageId(chatId), "\uD83D\uDCE9 Отправьте пост я его скопирую!");
+        messageController.editMessageText(chatId, messageIdStorageService.getMessageId(chatId), "Отправьте пост я его скопирую!");
         messageController.waitForMessage(chatId, msg -> {
             PostCreationSession session = sessionManager.getSession(chatId, PostCreationSession.class).orElse(null);
             if (session == null) return;
@@ -96,19 +95,19 @@ public class CreatePostService {
     }
 
     private void updatePostStatus(long chatId, PostCreationSession session) {
-        String text = "📝Текст: добавлен ✅\n" +
-                "\uD83D\uDDBC️ Фото: " +
-                (session.getPhotoFilesLength() != 0 ? "добавлено(" + session.getPhotoFilesLength() + ")✅" : "не добавлено ❌") + "\n" +
-                "🎥 Видео: " +
-                (session.getVideoFilesLength() != 0 ? "добавлено(" + session.getVideoFilesLength() + ")✅" : "не добавлено ❌");
+        String text = "Текст: добавлен \n" +
+                "Фото: " +
+                (session.getPhotoFilesLength() != 0 ? "добавлено(" + session.getPhotoFilesLength() + ")" : "не добавлено ") + "\n" +
+                "Видео: " +
+                (session.getVideoFilesLength() != 0 ? "добавлено(" + session.getVideoFilesLength() + ")" : "не добавлено ");
 
         messageController.editMessageTextAndKeyboard(
                 chatId,
                 messageIdStorageService.getMessageId(chatId),
                 text,
                 List.of(
-                        List.of(messageController.button("✅ Готово", "DONE_CREATION")),
-                        List.of(messageController.button("❌ Отменить", "CANCEL_CREATION"))
+                        List.of(messageController.button("Готово", "DONE_CREATION")),
+                        List.of(messageController.button("Отменить", "CANCEL_CREATION"))
         ));
     }
 }

@@ -24,46 +24,44 @@ public class PostService {
     private final VideoRepository videoRepository;
     private final MessageController messageController;
     private final PostScheduler postScheduler;
-    private final PostViewSessionManager postViewSessionManager;
+    private final GlobalSessionManager sessionManager;
     private final MessageIdStorageService messageIdStorageService;
 
-    public PostService(PostRepository postRepository, PhotoRepository photoRepository, VideoRepository videoRepository, MessageController messageController, @Lazy PostScheduler postScheduler, PostViewSessionManager postViewSessionManager, MessageIdStorageService messageIdStorageService) {
+    public PostService(PostRepository postRepository, PhotoRepository photoRepository, VideoRepository videoRepository, MessageController messageController, @Lazy PostScheduler postScheduler, GlobalSessionManager sessionManager, MessageIdStorageService messageIdStorageService) {
         this.postRepository = postRepository;
         this.photoRepository = photoRepository;
         this.videoRepository = videoRepository;
         this.messageController = messageController;
         this.postScheduler = postScheduler;
-        this.postViewSessionManager = postViewSessionManager;
+        this.sessionManager = sessionManager;
         this.messageIdStorageService = messageIdStorageService;
     }
 
     public void askForDeletion(long post, long chatId) {
-       PostViewSession session = postViewSessionManager.getOrCreateSession(chatId);
-       messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "❗Вы уверены что хотите удлаить этот пост", List.of(List.of(messageController.button("\uD83D\uDDD1️ Удалить", "DONE_DELETION_POST:" + post), messageController.button("❌ Отменить", "CANCEL_DELETION_POST:" + post))));
+        PostViewSession session = sessionManager.getSession(chatId, PostViewSession.class).orElse(null);
+        if (session == null) return;
+       messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Вы уверены что хотите удлаить этот пост", List.of(List.of(messageController.button("Удалить", "DONE_DELETION_POST:" + post), messageController.button("Отменить", "CANCEL_DELETION_POST:" + post))));
     }
 
     public void deletePost(long chatId) {
-        PostViewSession session = postViewSessionManager.getOrCreateSession(chatId);
+        PostViewSession session = sessionManager.getSession(chatId, PostViewSession.class).orElse(null);
+        if (session == null) return;
         long postId = session.getPosts().get(session.getCurrentIndex());
         delete(postId);
         session.getPosts().remove(session.getCurrentIndex());
-        messageController.editMessageText(chatId, session.getMessageIdKeyboard(), "✅Пост успешно удален");
-        try {
-            Thread.sleep(2000);
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-        showPosts(chatId, session.getCurrentIndex());
+        messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Пост успешно удален", List.of(List.of(messageController.button("<<Назад", "SHOW_POST:" + session.getCurrentIndex()))));
     }
 
 
     public void askForPublishing(long post, long chatId) {
-        PostViewSession session = postViewSessionManager.getOrCreateSession(chatId);
-        messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "❗Вы уверены что хотите опубликовать этот пост", List.of(List.of(messageController.button("\uD83D\uDDD1️ Опубликовать", "DONE_PUBLISHING_POST:" + post), messageController.button("❌ Отменить", "CANCEL_PUBLISHING_POST:" + post))));
+        PostViewSession session = sessionManager.getSession(chatId, PostViewSession.class).orElse(null);
+        if (session == null) return;
+        messageController.editMessageTextAndKeyboard(chatId, session.getMessageIdKeyboard(), "Вы уверены что хотите опубликовать этот пост", List.of(List.of(messageController.button("Опубликовать", "DONE_PUBLISHING_POST:" + post), messageController.button("<<Назад", "CANCEL_PUBLISHING_POST:" + post))));
     }
 
     public void publishPost(long chatId) {
-        PostViewSession session = postViewSessionManager.getOrCreateSession(chatId);
+        PostViewSession session = sessionManager.getSession(chatId, PostViewSession.class).orElse(null);
+        if (session == null) return;
         long postId = session.getPosts().get(session.getCurrentIndex());
 
         // Удаляем старые сообщения, если есть
@@ -92,13 +90,15 @@ public class PostService {
 
 
     public void showPosts(long chatId, int postId) {
-        PostViewSession session = postViewSessionManager.getOrCreateSession(chatId);
+        PostViewSession session = sessionManager.getSession(chatId, PostViewSession.class).orElse(null);
+        if (session == null) return;
+        session.setCurrentIndex(postId);
         if (session.getPosts().isEmpty()) {
-            postViewSessionManager.clearSession(chatId, messageController);
+            sessionManager.clearSession(chatId);
             if (messageIdStorageService.hasMessageId(chatId)) {
-                messageController.editMessageTextAndKeyboard(chatId, messageIdStorageService.getMessageId(chatId), "У вас нет постов", List.of(List.of(messageController.button("Назад", "POSTS"))));
+                messageController.editMessageTextAndKeyboard(chatId, messageIdStorageService.getMessageId(chatId), "У вас нет постов", List.of(List.of(messageController.button("<<Назад", "POSTS"))));
             } else {
-                messageIdStorageService.saveMessageId(chatId, messageController.sendMessageWithKeyboard(chatId, "У вас нет постов", List.of(List.of(messageController.button("Назад", "POSTS")))));
+                messageIdStorageService.saveMessageId(chatId, messageController.sendMessageWithKeyboard(chatId, "У вас нет постов", List.of(List.of(messageController.button("<<Назад", "POSTS")))));
             }
             return;
         } else {
@@ -124,14 +124,14 @@ public class PostService {
 
 // Строка с "Предыдущий" и "Следующий"
         List<Map<String, Object>> navButtons = new ArrayList<>();
-        if (postId > 0) navButtons.add(messageController.button("◀ Предыдущий", "SHOW_POST:" + (postId - 1)));
+        if (postId > 0) navButtons.add(messageController.button("< Предыдущий", "SHOW_POST:" + (postId - 1)));
         if (postId < session.getPosts().size() - 1)
-            navButtons.add(messageController.button("Следующий ▶", "SHOW_POST:" + (postId + 1)));
+            navButtons.add(messageController.button("Следующий >", "SHOW_POST:" + (postId + 1)));
         if (!navButtons.isEmpty()) keyboard.add(navButtons);
 
 // Всегда добавляем эти действия
-        keyboard.add(List.of(messageController.button("\uD83D\uDE80 Опубликовать", "PUBLISH_POST:" + postId), messageController.button("✏️ Изменить", "EDIT_POST:" + postId)));
-        keyboard.add(List.of(messageController.button("\uD83D\uDDD1 Удалить", "DELETE_POST:" + postId), messageController.button("↩ Вернуться", "POSTS")));
+        keyboard.add(List.of(messageController.button("Опубликовать", "PUBLISH_POST:" + postId), messageController.button("Изменить", "EDIT_POST:" + postId)));
+        keyboard.add(List.of(messageController.button("Удалить", "DELETE_POST:" + postId), messageController.button("<<Назад", "POSTS")));
 
 // Отправляем клавиатуру
         long messageId = messageController.sendMessageWithKeyboard(chatId, "Выберите действие для поста:", keyboard);
@@ -142,10 +142,6 @@ public class PostService {
 
     public List<Photo> getPhotosByPost(Post post) {
         return photoRepository.findAllByPost(post);
-    }
-
-    public Post getPost(long postId) {
-        return postRepository.findById(postId).orElse(null);
     }
 
     public List<Video> getVideosByPost(Post post) {
