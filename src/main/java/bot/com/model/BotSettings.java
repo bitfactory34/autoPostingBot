@@ -1,6 +1,9 @@
 package bot.com.model;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,6 +15,7 @@ public class BotSettings {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private Long lastPostTime;        // millis
-    private Long postInterval;
+    private Long lastPostTime;
+    private int postInterval = 60;
+    private boolean autoPostingEnabled = true;
 }

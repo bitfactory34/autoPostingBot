@@ -17,6 +17,6 @@ public class CallbackDispatcher {
                 return;
             }
         }
-        System.out.println("❌ Неизвестный callback: " + data);
+        System.out.println("Неизвестный callback: " + data);
     }
 }

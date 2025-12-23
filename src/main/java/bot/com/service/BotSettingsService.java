@@ -12,8 +12,8 @@ public class BotSettingsService {
         this.repository = repository;
     }
 
-    public BotSettings getSettings() {
-        return repository.findAll().getLast(); // или findTopByOrderByIdDesc()
+    private BotSettings getSettings() {
+        return repository.findTopByOrderByIdDesc().orElse(null);
     }
 
     public void updateLastPostTime(long time) {
@@ -22,7 +22,7 @@ public class BotSettingsService {
         repository.save(settings);
     }
 
-    public void updatePostInterval(long millis) {
+    public void updatePostInterval(int millis) {
         BotSettings settings = getSettings();
         settings.setPostInterval(millis);
         repository.save(settings);
@@ -34,5 +34,14 @@ public class BotSettingsService {
 
     public long getLastPostTime() {
         return getSettings().getLastPostTime();
+    }
+
+    public void setPublishing(boolean publishing) {
+        getSettings().setAutoPostingEnabled(publishing);
+        repository.save(getSettings());
+    }
+
+    public boolean isPublishingEnabled() {
+        return getSettings().isAutoPostingEnabled();
     }
 }

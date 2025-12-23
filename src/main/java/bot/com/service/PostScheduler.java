@@ -35,8 +35,11 @@ public class PostScheduler {
 
     @Scheduled(fixedRate = 300_000)
     public void checkPostSchedule() {
+        if (!botSettingsService.isPublishingEnabled()) {
+            return;
+        }
         long lastPostTime = botSettingsService.getLastPostTime();
-        long interval = botSettingsService.getInterval();
+        long interval = botSettingsService.getInterval() * 60_000;
         long now = System.currentTimeMillis();
 
         long nextPostTime = lastPostTime + interval;
@@ -75,6 +78,7 @@ public class PostScheduler {
 
         if (photoIds.isEmpty() && videoIds.isEmpty()) {
             messageController.sendMessage(botConfig.getChatId(), text);
+            botSettingsService.updateLastPostTime(System.currentTimeMillis());
             return;
         }
         messageController.sendMessage(botConfig.getChatId(), photoIds, videoIds, text);
